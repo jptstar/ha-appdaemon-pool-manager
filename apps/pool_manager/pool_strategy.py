@@ -213,15 +213,14 @@ class StrategyMixin:
 
     def vitesse_rattrapage_creuses(self, filtre_temps_eq, objectif_temps_eq, now_dt=None):
         """Speed that repays the remaining quota before midnight, or None."""
-        reste = max(0.0, objectif_temps_eq - filtre_temps_eq)
+        reste = objectif_temps_eq - filtre_temps_eq
         if reste <= 0.0:
             return None
         if now_dt is None:
             now_dt = datetime.datetime.now()
-        minuit = now_dt.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-        restant_h = (minuit - now_dt).total_seconds() / 3600.0
-        if restant_h <= 0.0:
-            return None
+        secondes_ecoulees = now_dt.hour * 3600 + now_dt.minute * 60 + now_dt.second
+        # Strictly positive: secondes_ecoulees is at most 86399 before midnight.
+        restant_h = (86400 - secondes_ecoulees) / 3600.0
         vmin = self.vitesse_min_filtration_utile
         vmax = max(vmin, self.vitesse_max_complement_soir)
         vitesse_ref = max(vmin, self.vitesse_reference_filtration)

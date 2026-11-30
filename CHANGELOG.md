@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.24 - Red-day policy without dead code
+
+- No behavior change. The off-peak catch-up speed (`vitesse_rattrapage_creuses`) no longer contains unreachable guards and computes the time left before midnight in seconds. Mutation testing of every line added since 0.10.22 now kills 133 of 133 mutants (0.10.23 left 3 equivalent ones). 407 tests. Details: docs/v0.10.24-RELEASE.md.
+
 ## 0.10.23 - Red-day peak: no more grid-paid catch-up
 
 - Fix (incident of 2026-11-30, a red Tempo day): in Intelligent mode the pump ran from 08:14 to 11:44 on "Rattrapage de jour (quota en retard; réseau autorisé)" and paid the HPJR price (about 0.73 EUR/kWh) because the daily quota was late. While `tarif_jour_rouge_entity` reports `tarif_jour_rouge_etat` (`HPJR` by default), Intelligent mode no longer starts or keeps a catch-up on the grid: no daytime catch-up, no evening supplement, no quota guarantee, and a pump that would only keep running at minimum speed is stopped. Solar surplus starts and PID tracking, PAC circulation, Hors Gel and the forced stop are unchanged. The status reads "Jour rouge : rattrapage différé" or "Jour rouge : pompe arrêtée".

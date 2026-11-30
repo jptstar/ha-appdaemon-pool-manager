@@ -394,3 +394,19 @@ def test_deferral_label_for_the_evening_supplement(minute, done, deferred):
     assert not [c for c in calls if c[0] in ("start", "set")]
     blue = decide(minute=minute, done_ratio=done, args=NO_SPEED_CATCH_UP, tariff="HPJB")
     assert bool(starts(blue)) is deferred          # exactly when a blue day would have started it
+
+
+@pytest.mark.parametrize("raw_target,expected_offset", [(0.51, 1), (0.49, 0)])
+def test_off_peak_speed_counts_the_seconds_of_the_current_minute(raw_target, expected_offset):
+    app, clock, directory, previous = rd.build(dict(BASE, minute=23 * 60 + 30, tariff="HCJR"))
+    try:
+        vmin, vmax = app.vitesse_min_filtration_utile, max(app.vitesse_min_filtration_utile, app.vitesse_max_complement_soir)
+        vref = max(vmin, app.vitesse_reference_filtration)
+        base = (vmin + vmax) // 2
+        restant_h = (30 * 60 - 30) / 3600.0               # 23:30:30 -> 29 min 30 s left
+        reste = (base + raw_target) * restant_h / vref
+        got = app.vitesse_rattrapage_creuses(5.0 - reste, 5.0, dt.datetime(2026, 11, 10, 23, 30, 30))
+        assert got == base + expected_offset
+    finally:
+        clock.restore()
+        directory.cleanup()

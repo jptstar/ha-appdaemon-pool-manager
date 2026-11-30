@@ -392,6 +392,22 @@ class ControlMixin:
             ):
                 return
 
+            if self.creuses_jour_rouge_actives(now_dt):
+                vitesse_creuses = self.vitesse_rattrapage_creuses(filtre_temps_eq, objectif_temps_eq, now_dt)
+                if vitesse_creuses is not None:
+                    if pompe_on:
+                        vitesse_appliquee = self.set_pump_percentage(vitesse_creuses)
+                    else:
+                        vitesse_appliquee = vitesse_creuses
+                        self.start_pump_with_delayed_speed(vitesse_creuses, delay_s=2, context="rattrapage_creuses")
+                    short_msg, detail_msg = self.split_message_solaire(
+                        "Rattrapage heures creuses", vitesse_appliquee, filtre_temps_eq,
+                        objectif_temps_eq, extra="jour rouge; quota différé des heures pleines",
+                    )
+                    self.set_messages(short_msg, detail_msg)
+                    self.set_debug_w("")
+                    return
+
             if self.is_night_brassage_slot(heure_actuelle):
                 self.start_night_brassage(now_dt, filtre_temps_eq, objectif_temps_eq)
                 return
@@ -470,6 +486,20 @@ class ControlMixin:
 
         complement_soir_autorise = self.autoriser_complement_soir(filtre_temps_eq, objectif_temps_eq, reste_temps_eq)
 
+        # Red-day peak tariff: nothing may be paid at the grid price to catch up.
+        # The solar paths (start on surplus, PID on export) are untouched; the
+        # missing time is repaid on solar, after 22:00 or another day.
+        pointe_rouge = self.pointe_jour_rouge_active()
+        rattrapage_differe = False
+        if pointe_rouge:
+            rattrapage_differe = (
+                vitesse_rattrapage_dyn is not None
+                or (bool(complement_soir_autorise) and en_plage_rattrapage_soir and not en_plage_solaire)
+                or bool(self.etat_garantie_quota(filtre_temps_eq, objectif_temps_eq)["critique"])
+            )
+            vitesse_rattrapage_dyn = None
+            complement_soir_autorise = False
+
         s = SimpleNamespace(
             reseau_net=reseau_net,
             surplus_brut=surplus_brut,
@@ -490,6 +520,8 @@ class ControlMixin:
             surplus_fragile=surplus_fragile,
             vitesse_rattrapage_dyn=vitesse_rattrapage_dyn,
             complement_soir_autorise=complement_soir_autorise,
+            pointe_rouge=pointe_rouge,
+            rattrapage_differe=rattrapage_differe,
         )
 
         if not pompe_on:
@@ -517,6 +549,15 @@ class ControlMixin:
         self.debut_manque_soleil = None
         self.reset_stabilite_surplus()
         self.reset_pid()
+
+        if pointe_rouge and not pac_chauffe:
+            self.turn_off_pompe_mem(reason="jour rouge heures pleines")
+            self.set_messages(
+                f"Jour rouge : pompe arrêtée | {filtre_temps_eq:.1f}/{objectif_temps_eq:.1f}h",
+                f"heures pleines jour rouge; reprise au soleil ou après 22 h | {filtre_temps_eq:.1f}/{objectif_temps_eq:.1f}h",
+            )
+            self.set_debug_w("")
+            return
 
         vitesse = self.vitesse_min_filtration_utile
         if pac_chauffe:
@@ -611,7 +652,12 @@ class ControlMixin:
             self.format_texte_solaire_debug(vitesse, surplus_net, reseau_net, pv_power)
             return
 
-        if soleil_suffisant_pour_demarrer and not stable_surplus_ok:
+        if s.rattrapage_differe and not soleil_suffisant_pour_demarrer:
+            self.set_messages(
+                f"Jour rouge : rattrapage différé | {filtre_temps_eq:.1f}/{objectif_temps_eq:.1f}h",
+                f"heures pleines jour rouge; reprise au soleil ou après 22 h | {filtre_temps_eq:.1f}/{objectif_temps_eq:.1f}h",
+            )
+        elif soleil_suffisant_pour_demarrer and not stable_surplus_ok:
             self.set_messages(
                 f"Surplus faible | {filtre_temps_eq:.1f}/{objectif_temps_eq:.1f}h",
                 f"attente on {max(0, int(self.tempo_min_off_solaire - self.temps_depuis_off()))}s | stabilité {restant_stabilite}s | surplus {int(round(max(0.0, surplus_pilote)))}W | {filtre_temps_eq:.1f}/{objectif_temps_eq:.1f}h"

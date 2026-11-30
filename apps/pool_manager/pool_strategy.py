@@ -158,6 +158,76 @@ class StrategyMixin:
 
         return True
 
+    # ------------------------- red-day tariff (Tempo) -------------------------
+    def _load_red_day_filtration_args(self):
+        """Read the options of the red-day catch-up policy.
+
+        Inactive unless ``tarif_jour_rouge_entity`` is configured, so installs
+        without a tariff sensor keep their previous behavior.
+        """
+        def flag(key, default):
+            return str(self.args.get(key, default)).strip().lower() == "true"
+
+        def states(key, default):
+            raw = str(self.args.get(key, default))
+            return frozenset(p.strip().upper() for p in raw.split(",") if p.strip())
+
+        self.rj_entity = self.args.get("tarif_jour_rouge_entity") or None
+        self.rj_pointe_etats = states("tarif_jour_rouge_etat", "HPJR")
+        self.rj_creuses_etats = states("tarif_jour_rouge_creuses_etat", "HCJR")
+        self.rattrapage_reseau_jour_rouge_interdit = flag("rattrapage_reseau_jour_rouge_interdit", "true")
+        self.rattrapage_creuses_jour_rouge = flag("rattrapage_creuses_jour_rouge", "true")
+
+    def _tarif_jour_rouge_courant(self):
+        entity = getattr(self, "rj_entity", None)
+        if not entity:
+            return None
+        try:
+            return str(self.get_state(entity)).strip().upper()
+        except Exception:
+            return None
+
+    def pointe_jour_rouge_active(self):
+        """True while the red-day peak tariff is running.
+
+        An unreadable tariff sensor never blocks anything: the previous
+        behavior is kept rather than stopping filtration on a sensor glitch.
+        """
+        if not getattr(self, "rattrapage_reseau_jour_rouge_interdit", True):
+            return False
+        return self._tarif_jour_rouge_courant() in getattr(self, "rj_pointe_etats", frozenset())
+
+    def creuses_jour_rouge_actives(self, now_dt=None):
+        """True from 22:00 to midnight while the red day's off-peak tariff runs.
+
+        After midnight the daily counter restarts, so a catch-up would no longer
+        repay the day that was behind.
+        """
+        if not getattr(self, "rattrapage_creuses_jour_rouge", True):
+            return False
+        if now_dt is None:
+            now_dt = datetime.datetime.now()
+        if now_dt.time() < datetime.time(22, 0, 0):
+            return False
+        return self._tarif_jour_rouge_courant() in getattr(self, "rj_creuses_etats", frozenset())
+
+    def vitesse_rattrapage_creuses(self, filtre_temps_eq, objectif_temps_eq, now_dt=None):
+        """Speed that repays the remaining quota before midnight, or None."""
+        reste = max(0.0, objectif_temps_eq - filtre_temps_eq)
+        if reste <= 0.0:
+            return None
+        if now_dt is None:
+            now_dt = datetime.datetime.now()
+        minuit = now_dt.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        restant_h = (minuit - now_dt).total_seconds() / 3600.0
+        if restant_h <= 0.0:
+            return None
+        vmin = self.vitesse_min_filtration_utile
+        vmax = max(vmin, self.vitesse_max_complement_soir)
+        vitesse_ref = max(vmin, self.vitesse_reference_filtration)
+        requise = reste / restant_h * vitesse_ref
+        return int(max(vmin, min(vmax, round(requise))))
+
     def format_texte_solaire_debug(self, vitesse, surplus_net=None, reseau_net=None, pv_power=None):
         debug_parts = []
         try:
@@ -267,7 +337,7 @@ class StrategyMixin:
 
     def appliquer_priorite_pac_ou_quota(self, filtre_temps_eq, objectif_temps_eq, pompe_on, pac_besoin, pac_chauffe, etat_pac, surplus_net=None, reseau_net=None, pv_power=None, extra=""):
         etat_quota = self.etat_garantie_quota(filtre_temps_eq, objectif_temps_eq)
-        quota_critique = etat_quota["critique"]
+        quota_critique = etat_quota["critique"] and not self.pointe_jour_rouge_active()
         quota_recuperable = etat_quota["recuperable"]
         vitesse_quota = etat_quota["vitesse"]
         vitesse_quota_requise = etat_quota["vitesse_requise"]

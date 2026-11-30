@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.23 - Red-day peak: no more grid-paid catch-up
+
+- Fix (incident of 2026-11-30, a red Tempo day): in Intelligent mode the pump ran from 08:14 to 11:44 on "Rattrapage de jour (quota en retard; réseau autorisé)" and paid the HPJR price (about 0.73 EUR/kWh) because the daily quota was late. While `tarif_jour_rouge_entity` reports `tarif_jour_rouge_etat` (`HPJR` by default), Intelligent mode no longer starts or keeps a catch-up on the grid: no daytime catch-up, no evening supplement, no quota guarantee, and a pump that would only keep running at minimum speed is stopped. Solar surplus starts and PID tracking, PAC circulation, Hors Gel and the forced stop are unchanged. The status reads "Jour rouge : rattrapage différé" or "Jour rouge : pompe arrêtée".
+- New: from 22:00 to midnight on the red day's off-peak tariff (`tarif_jour_rouge_creuses_etat`, `HCJR` by default) the unmet quota is repaid at the speed that finishes before midnight (bounded by the existing evening-supplement speed limit). Status: "Rattrapage heures creuses". After midnight the daily counter restarts, so nothing more is repaid.
+- Options (all optional; without `tarif_jour_rouge_entity` nothing changes): `rattrapage_reseau_jour_rouge_interdit` (default `true`), `rattrapage_creuses_jour_rouge` (default `true`), `tarif_jour_rouge_creuses_etat`. `tarif_jour_rouge_etat` now accepts several comma-separated states. An unreadable tariff sensor never blocks anything.
+- Validation tooling: `tests/test_red_day_policy.py` (26 tests), `tools/red_day_campaign.py` (decision-level property and differential campaign against the previous release) and `tools/mutate_red_day.py` (mutation testing of the added lines). Results: docs/v0.10.23-RELEASE.md.
+
 ## 0.10.22 - Calibration guards: testable options and mutation-tested
 
 - No behavior change. The guard options (`chauffage_predictif_mesure_duree_max_s`, `chauffage_predictif_mesure_retry_apres_plafond_s`, `tarif_jour_rouge_entity`, `tarif_jour_rouge_etat`) are read by a dedicated method, `_load_measurement_guard_args`, so that defaults and minimum values are covered by tests.

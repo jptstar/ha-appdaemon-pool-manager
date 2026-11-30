@@ -140,6 +140,15 @@ pool_manager:
   # never run in Hors Gel mode or while heating is stopped for the season.
   tarif_jour_rouge_entity: sensor.teleinfo_ptec
   tarif_jour_rouge_etat: HPJR
+  # Jour rouge (v0.10.23) : tant que ce capteur indique l'état de pointe, la
+  # filtration Intelligente ne rattrape plus son retard sur le réseau (ni
+  # rattrapage de jour, ni complément du soir, ni garantie de quota). Le retard se
+  # rattrape au soleil, de 22 h à minuit pendant les heures creuses du même jour
+  # rouge, ou un autre jour. La circulation de la PAC, l'antigel et l'arrêt forcé
+  # ne changent pas. Plusieurs états possibles, séparés par des virgules.
+  rattrapage_reseau_jour_rouge_interdit: true
+  rattrapage_creuses_jour_rouge: true
+  tarif_jour_rouge_creuses_etat: HCJR
 
   # MPC search resolution and cold-start PAC power assumptions.
   chauffage_predictif_mpc_pas_h: 1.0

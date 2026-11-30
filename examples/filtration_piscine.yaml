@@ -187,6 +187,15 @@ pool_manager:
   chauffage_predictif_mesure_retry_apres_plafond_s: 21600
   tarif_jour_rouge_entity: sensor.teleinfo_ptec
   tarif_jour_rouge_etat: HPJR
+  # Jour rouge (v0.10.23) : tant que ce capteur indique l'état de pointe, la
+  # filtration Intelligente ne rattrape plus son retard sur le réseau (ni
+  # rattrapage de jour, ni complément du soir, ni garantie de quota). Le retard se
+  # rattrape au soleil, de 22 h à minuit pendant les heures creuses du même jour
+  # rouge, ou un autre jour. La circulation de la PAC, l'antigel et l'arrêt forcé
+  # ne changent pas. Plusieurs états possibles, séparés par des virgules.
+  rattrapage_reseau_jour_rouge_interdit: true
+  rattrapage_creuses_jour_rouge: true
+  tarif_jour_rouge_creuses_etat: HCJR
 
   # Compatibility interval retained for existing installations. v0.10.4 closes
   # a complete learning interval as soon as apprentissage_min_s is reached,

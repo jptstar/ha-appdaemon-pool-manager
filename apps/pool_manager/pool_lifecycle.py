@@ -128,6 +128,8 @@ class LifecycleMixin:
         self.vitesse_min_garantie_quota = int(float(self.args.get("vitesse_min_garantie_quota", self.vitesse_min_filtration_utile)))
         self.vitesse_max_garantie_quota = int(float(self.args.get("vitesse_max_garantie_quota", self.vitesse_max_solaire)))
 
+        self._load_red_day_filtration_args()
+
         # PRIORITÉ PAC ABSOLUE
         self.pac_prioritaire_absolue = str(self.args.get("pac_prioritaire_absolue", "true")).lower() == "true"
         self.vitesse_pac_prioritaire = int(float(self.args.get("vitesse_pac_prioritaire", self.vitesse_min_pac_active)))
